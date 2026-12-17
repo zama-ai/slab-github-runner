@@ -10,6 +10,10 @@ on:
       profile:
         type: string
         required: true
+      sleep-minutes:
+        type: number
+        required: false
+        default: 0
     secrets:
       REPO_CHECKOUT_TOKEN:
         required: true
@@ -77,6 +81,23 @@ jobs:
     with:
       runner-name: ${{ needs.action-start.outputs.runner }}
 
+  sleep-on-runner:
+    name: Sleep on runner
+    needs: [action-start, test-runner-alive]
+    if: ${{ inputs.sleep-minutes > 0 }}
+    runs-on: ${{ needs.action-start.outputs.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Show GPU
+        run: nvidia-smi || true
+
+      - name: Sleep
+        run: sleep $((SLEEP_MINUTES * 60))
+        env:
+          SLEEP_MINUTES: ${{ inputs.sleep-minutes }}
+
   action-stop:
     name: GitHub Actions Test (terminate)
     runs-on: ubuntu-latest
@@ -84,7 +105,7 @@ jobs:
       contents: read
       id-token: write # Required to join the tailnet via OIDC
     environment: ci-env
-    needs: [action-start, test-runner-alive]
+    needs: [action-start, test-runner-alive, sleep-on-runner]
     if: ${{ always() && needs.action-start.result != 'skipped' }}
     steps:
       - name: Checkout
